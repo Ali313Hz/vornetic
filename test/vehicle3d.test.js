@@ -133,3 +133,49 @@ test('the 3D picture has a rear / top view for the rear area, a text for what it
     assert.match(T[l].v3d_cap_preview_van, l === 'en' ? /cannot be ordered online/ : /no se pide online/, `${l}: a load floor cannot be ordered online`);
   }
 });
+
+// ---------- the Standard material, after the owner's photo: black, small hexagonal cells; nothing added ----------
+test('Standard material: chosen mats and van load floors carry the hexagonal cells; Premium and unchosen mats do not', () => {
+  const cells = m => m.faces.filter(f => f.cells);
+  // passenger cars: exactly the mats of the set
+  for (const [veh, set, n] of [['sedan', 'set4', 4], ['sedan', 'pack', 5], ['suvbig', 'packr3', 6], ['sedan', 'boot', 1]]) {
+    assert.strictEqual(cells(Vehicle3D.build(veh, set, 'std')).length, n, `${veh} ${set}`);
+    for (const mat of ['prem', undefined]) assert.strictEqual(cells(Vehicle3D.build(veh, set, mat)).length, 0, `${veh} ${set} ${mat}`);
+    assert.strictEqual(cells(Vehicle3D.buildRear(veh, set, { material: 'std' })).length, set === 'set4' ? 0 : 1, `${veh} ${set} luggage area`);
+  }
+  // compact and large van load floors, also while only previewed (the caption says it is a preview)
+  const floor = (veh, cfg) => cells(Vehicle3D.buildRear(veh, 'cab', { layout: 'cargo', wheelbase: 'L3', roof: 'H2', ...cfg }));
+  for (const veh of ['vansmall', 'vanmedium', 'vanlarge']) {
+    assert.deepStrictEqual([floor(veh, { material: 'std' }).length, floor(veh, { material: 'std', cargo: true }).length, floor(veh, { material: 'prem', cargo: true }).length], [1, 1, 0], veh);
+  }
+  assert.ok(floor('vanlarge', { material: 'std' })[0].cells.length > 2 * floor('vansmall', { material: 'std' })[0].cells.length, 'a longer floor has more cells of the same size');
+  assert.strictEqual(Vehicle3D.buildRear('vanlarge', 'cab', { material: 'std' }).coverage, 'preview', 'the texture does not turn a preview into something chosen');
+  // black, six-cornered cells lying flat on the mat
+  const mat = cells(Vehicle3D.build('sedan', 'set4', 'std'))[0];
+  assert.ok(Math.max(...mat.rgb) < 45, 'black');
+  assert.ok(mat.cells.every(c => c.length === 6 && c.every(p => p.every(Number.isFinite) && Math.abs(p[1] - mat.pts[0][1]) < 0.01)));
+});
+
+test('nothing is added that the photo does not show: no stitching, coloured edging, logo or heel pad', () => {
+  const code = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'vehicle3d.js'), 'utf8');
+  assert.doesNotMatch(code, /setLineDash|dash:|rgba\(255,255,255,0\.75\)/, 'no dashed or white line drawn on a mat');
+  const mats = Vehicle3D.build('sedan', 'pack', 'std').faces.filter(f => f.cells);
+  assert.ok(mats.every(f => f.stroke === null), 'no edging round a mat');
+  const drawing = fs.readFileSync(path.join(__dirname, '..', 'public', 'img', 'p-mat-evo.svg'), 'utf8');
+  assert.doesNotMatch(drawing, /dasharray/, 'no stitched line on the drawing either');
+});
+
+test('the EVO page shows a close-up of the Standard surface, and calls the 3D picture an illustration', () => {
+  const root = path.join(__dirname, '..', 'public');
+  const photo = fs.readFileSync(path.join(root, 'img', 'evo', 'mat-standard.jpg'));
+  assert.deepStrictEqual([photo[0], photo[1]], [0xff, 0xd8], 'a JPEG');
+  assert.ok(!photo.includes('Exif') && !photo.includes('ns.adobe.com'), 'without camera or location data');
+  assert.ok(photo.length < 100 * 1024, 'small');
+  const app = fs.readFileSync(path.join(root, 'js', 'app.js'), 'utf8').replace(/\r\n/g, '\n');
+  assert.match(app, /src="\/img\/evo\/mat-standard\.jpg"/);
+  assert.match(app, /material: sel\.mat/, 'the picture follows the chosen material');
+  const T = new Function(app.match(/^const T = \{[\s\S]*?^\};$/m)[0] + '\nreturn T;')();
+  assert.match(T.es.v3d_note, /no es una foto de una alfombrilla instalada/);
+  assert.match(T.en.v3d_note, /not a photograph of a fitted mat/);
+  for (const l of ['en', 'es']) for (const k of ['mat_swatch_alt', 'mat_swatch_cap', 'mat_prem_note']) assert.ok(T[l][k], `${l}.${k}`);
+});

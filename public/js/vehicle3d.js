@@ -52,6 +52,27 @@
 
   const PAINT = [214, 216, 220], GLASS = [96, 126, 156], TYRE = [40, 40, 44], HUB = [176, 178, 184], SEAT = [150, 152, 160];
   const MAT_ON = [28, 28, 30], MAT_OFF = [176, 176, 172], LAMP = [250, 236, 170], TAIL = [200, 52, 52];
+  // The Standard material, after the owner's photo of it: black, with a surface of small hexagonal cells (pointed along the
+  // length of the mat, in rows across it). No stitching, edging, logo or heel pad: the photo shows none. The cells are drawn
+  // larger than life so that the pattern can be seen; the page shows a close-up of the real surface next to the picture.
+  const MAT_STANDARD = [30, 30, 33], CELL_LINE = 'rgba(150,152,160,0.6)', CELL_R = 0.04;
+  // hexagon outlines covering the rectangle x0..x1 × z0..z1 at height y (they are clipped to the mat's own outline when drawn)
+  function hexCells(x0, x1, z0, z1, y) {
+    const cells = [], stepX = 1.5 * CELL_R, stepZ = Math.sqrt(3) * CELL_R, r = CELL_R * 0.82;   // 0.82: a narrow gap between cells
+    for (let row = 0; x0 + row * stepX <= x1 + CELL_R; row++) {
+      const x = x0 + row * stepX;
+      for (let z = z0 + (row % 2 ? stepZ / 2 : 0); z <= z1 + CELL_R; z += stepZ) {
+        cells.push(Array.from({ length: 6 }, (_, i) => [x + r * Math.cos(i * Math.PI / 3), y, z + r * Math.sin(i * Math.PI / 3)]));
+      }
+    }
+    return cells;
+  }
+  // One mat or floor covering lying flat: its outline and, in the Standard material, its cells
+  function covering(poly, on, textured, alpha) {
+    if (!textured) return face(poly, on ? MAT_ON : MAT_OFF, on ? 0.96 : 0.28, { stroke: on ? null : 'rgba(120,120,116,0.5)', bias: 0.02 });
+    const xs = poly.map(p => p[0]), zs = poly.map(p => p[2]);
+    return face(poly, MAT_STANDARD, alpha, { stroke: null, bias: 0.02, cells: hexCells(Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs), poly[0][1] + 0.001) });
+  }
   const LINE = 'rgba(70,74,84,0.5)';
 
   // ---------- geometry ----------
@@ -68,7 +89,7 @@
   function face(pts, rgb, a, extra) {
     const n = normalOf(pts);
     const shade = 0.62 + 0.38 * Math.abs(n[0] * LIGHT[0] + n[1] * LIGHT[1] + n[2] * LIGHT[2]);
-    return Object.assign({ pts, rgb, a, shade, stroke: LINE, dash: false, bias: 0, layer: 1, fill: true }, extra);
+    return Object.assign({ pts, rgb, a, shade, stroke: LINE, bias: 0, layer: 1, fill: true }, extra);
   }
   // a flat outline [x, y] pushed out between z0 and z1: two caps and one quad per edge
   function prism(faces, poly, z0, z1, o) {
@@ -103,7 +124,7 @@
   const matPoly = (x0, x1, z0, z1, y) => { const c = 0.10; return [[x0, y, z0], [x1 - c, y, z0], [x1, y, z0 + c], [x1, y, z1 - c], [x1 - c, y, z1], [x0, y, z1]]; };
 
   // The faces of one vehicle with one set. setId unknown / missing: the mats a car or van has, none chosen yet.
-  function build(vehicleId, setId) {
+  function build(vehicleId, setId, material) {
     const spec = SPECS[vehicleId] || SPECS.sedan;
     const faces = [];
     const { L, W, wb, wr, floor, rows } = spec;
@@ -144,7 +165,7 @@
 
     // mats: the ones of the chosen set are dark with a stitched line, the others only a faint shape
     const mats = [];
-    const y = floor + 0.012, y2 = y + 0.001;
+    const y = floor + 0.012;
     const pieces = [];                                          // [part, x0, x1, [z0, z1] ...]
     const two = [[-0.70, -0.10], [0.10, 0.70]];
     pieces.push(['front', rows[0] + 0.18, rows[0] + 1.12, two]);
@@ -160,13 +181,8 @@
       if (!on && part === 'third') continue;                    // only drawn when it is part of the set
       for (const [z0, z1] of zs) {
         const poly = matPoly(x0, x1, z0, z1, my || y);
-        faces.push(face(poly, on ? MAT_ON : MAT_OFF, on ? 0.96 : 0.28, { stroke: on ? null : 'rgba(120,120,116,0.5)', bias: 0.02 }));
-        if (on) {
-          const c = poly.reduce((a, p) => [a[0] + p[0] / poly.length, a[1] + p[1] / poly.length, a[2] + p[2] / poly.length], [0, 0, 0]);
-          faces.push(face(poly.map(p => [c[0] + (p[0] - c[0]) * 0.84, (my || y2) + 0.001, c[2] + (p[2] - c[2]) * 0.84]),
-            [255, 255, 255], 0, { fill: false, stroke: 'rgba(255,255,255,0.75)', dash: true, bias: 0.06 }));
-          mats.push(part);
-        }
+        faces.push(covering(poly, on, on && material === 'std', 1));
+        if (on) mats.push(part);
       }
     }
     return { faces, L, W, H: Math.max(...outline.map(p => p[1]), ...(spec.cabin || []).map(p => p[1])), mats };
@@ -253,11 +269,9 @@
     const w = W / 2 - 0.04, xm0 = xr + 0.03, xm1 = xFloor - 0.02, a0 = xa - al / 2, a1 = xa + al / 2, y = 0.006;
     const poly = [[xm0, y, -w], [a0, y, -w], [a0, y, -(w - aw)], [a1, y, -(w - aw)], [a1, y, -w], [xm1, y, -w],
       [xm1, y, w], [a1, y, w], [a1, y, w - aw], [a0, y, w - aw], [a0, y, w], [xm0, y, w]];
-    faces.push(face(poly, on ? MAT_ON : MAT_OFF, on ? 0.96 : 0.28, { stroke: on ? null : 'rgba(120,120,116,0.6)', dash: !on, bias: 0.02 }));
-    if (on) {
-      const c = [(xm0 + xm1) / 2, 0];
-      faces.push(face(poly.map(p => [c[0] + (p[0] - c[0]) * 0.9, y + 0.001, p[2] * 0.88]), [255, 255, 255], 0, { fill: false, stroke: 'rgba(255,255,255,0.75)', dash: true, bias: 0.06 }));
-    }
+    // the Standard surface also shows on a van's load floor that is only previewed (a little fainter): the caption says which
+    const textured = cfg.material === 'std' && (on || van);
+    faces.push(covering(poly, on, textured, on ? 1 : 0.8));
     return {
       faces, L: Lt, W, H, ref: Math.max(Lt * 0.95, W * 2.0, H * 2.1), yc: H * 0.3,
       labels: [{ p: [xr - 0.02, H * 0.6, 0], key: 'rear' }, { p: [xf - 0.02, H * 0.45, 0], key: van && r.bulkhead ? 'bulkhead' : 'seats' }, { p: [(xm0 + xm1) / 2, 0.01, 0], key: 'coverage' }],
@@ -309,13 +323,23 @@
       }
       if (fc.stroke) {
         ctx.strokeStyle = fc.stroke; ctx.lineWidth = 1;
-        ctx.setLineDash(fc.dash ? [4, 3] : []);
         ctx.globalAlpha = alpha;
         ctx.stroke();
         ctx.globalAlpha = 1;
       }
+      if (fc.cells) {                                              // the cells, in true perspective, cut to the mat's outline
+        ctx.save();
+        ctx.clip();
+        ctx.beginPath();
+        for (const cell of fc.cells) {
+          cell.forEach((p, i) => { const { s: [x, y] } = at(p); if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); });
+          ctx.closePath();
+        }
+        ctx.strokeStyle = CELL_LINE; ctx.lineWidth = 0.8; ctx.globalAlpha = alpha;
+        ctx.stroke();
+        ctx.restore();
+      }
     }
-    ctx.setLineDash([]);
     if (model.labels && text) {                                    // short labels (rear / seats / coverage), drawn on top with a light halo
       ctx.font = '600 11px Inter, Arial, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
       for (const lb of model.labels) {
@@ -329,7 +353,7 @@
   }
 
   // ---------- on the page ----------
-  // mount(host, { text }) → { set({ vehicle, set, label, config }), setMode('vehicle' | 'rear'), destroy() }
+  // mount(host, { text }) → { set({ vehicle, set, material, label, config }), setMode('vehicle' | 'rear'), destroy() }
   // config = { layout, rows, wheelbase, roof, seats, cargo } — see rearSpec. text: the page's words (view3d, viewRear, viewTop, hint, note,
   // modeVehicle, modeLuggage, modeLoad, cap_luggage / cap_cargo / cap_kombi / cap_crew, capSelected, capPreviewCar, capPreviewVan, lbl_rear / lbl_seats / lbl_bulkhead / lbl_coverage)
   function mount(host, options) {
@@ -407,7 +431,7 @@
       for (const [k, b] of Object.entries(bCam)) { b.classList.toggle('on', k === camName); b.setAttribute('aria-pressed', String(k === camName)); }
     }
     function rebuild() {
-      model = mode === 'rear' ? buildRear(state.vehicle, state.set, state.config) : build(state.vehicle, state.set);
+      model = mode === 'rear' ? buildRear(state.vehicle, state.set, { ...state.config, material: state.material }) : build(state.vehicle, state.set, state.material);
       describe(); refreshButtons();
     }
     function cam(name) {
@@ -450,8 +474,8 @@
     refreshButtons();
     wake();
     return {
-      set({ vehicle, set, label, config }) {
-        state = { vehicle, set, label: label || '', config: config || {} };
+      set({ vehicle, set, material, label, config }) {
+        state = { vehicle, set, material, label: label || '', config: config || {} };
         rebuild();
         alpha = reduce ? 1 : 0;
         wake();

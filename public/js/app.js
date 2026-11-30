@@ -29,12 +29,14 @@ const T = {
     veh_ph_brand: 'e.g. Seat', veh_ph_model: 'e.g. Leon', veh_ph_year: 'e.g. 2019',
     veh_missing: "Write your vehicle's brand, model and year.", veh_year_bad: 'Write the year with 4 digits, for example 2019.',
     v3d_3d: '3D', v3d_rear: 'Rear view', v3d_top: 'Top view', v3d_hint: 'Drag to turn it', v3d_alt: '3D illustration', v3d_pick: 'choose the type of vehicle',
-    v3d_note: 'Illustration only: it shows a type of vehicle and the covering proposed for it. It is not a scan or the exact shape or measurements of your vehicle: we measure the real one.',
+    v3d_note: 'Illustration only, not a photograph of a fitted mat: it shows a type of vehicle and the covering proposed for it. It is not a scan or the exact shape or measurements of your vehicle: we measure the real one. The pattern is drawn larger than life.',
+    mat_swatch_alt: 'Close-up of the black Standard mat surface with small hexagonal cells', mat_swatch_cap: 'Standard material: close-up of the surface. Colours can look different on your screen.',
+    mat_prem_note: 'There is no photo of the Premium surface yet, so the preview shows it plain, without a pattern.',
     v3d_modes: 'What the picture shows', v3d_mode_vehicle: 'Vehicle', v3d_mode_luggage: 'Luggage area', v3d_mode_load: 'Load area',
     v3d_cap_luggage: 'Luggage area of a passenger vehicle, behind the rear seats.', v3d_cap_cargo: 'Load floor of an empty commercial van, behind the cab.',
     v3d_cap_kombi: 'Rear area of a passenger van (Kombi): the rows of seats take part of the length.', v3d_cap_crew: 'Rear area of a crew-cab van: the second row takes part of the length.',
     v3d_cap_selected: 'The dark covering is what you chose.', v3d_cap_preview_car: 'The faint outline is the boot mat, which is not in the set you chose.',
-    v3d_cap_preview_van: 'Preview only: a load-area floor is quoted with the exact model and length and cannot be ordered online. Tick the box to ask for a quote.',
+    v3d_cap_preview_van: 'The covering is a preview only: a load-area floor is quoted with the exact model and length and cannot be ordered online. Tick the box to ask for a quote.',
     v3d_lbl_rear: 'Rear', v3d_lbl_seats: 'Seats', v3d_lbl_bulkhead: 'Bulkhead', v3d_lbl_coverage: 'Proposed covering',
     evo_ref_price: 'List price. We confirm the final price once we have checked your vehicle.',
     evo_how_title: 'How it works.', evo_how: 'This is a request, not an order. You choose the mats and tell us your vehicle; we check that we can make them and answer you. Nothing is charged and no stock is reserved when you send it.',
@@ -165,12 +167,14 @@ const T = {
     veh_ph_brand: 'p. ej. Seat', veh_ph_model: 'p. ej. León', veh_ph_year: 'p. ej. 2019',
     veh_missing: 'Escribe la marca, el modelo y el año de tu vehículo.', veh_year_bad: 'Escribe el año con 4 cifras, por ejemplo 2019.',
     v3d_3d: '3D', v3d_rear: 'Vista trasera', v3d_top: 'Vista desde arriba', v3d_hint: 'Arrastra para girarlo', v3d_alt: 'Ilustración 3D', v3d_pick: 'elige el tipo de vehículo',
-    v3d_note: 'Imagen ilustrativa: muestra un tipo de vehículo y la cobertura propuesta. No es un escaneo ni la forma o las medidas exactas de tu vehículo: el real lo medimos nosotros.',
+    v3d_note: 'Imagen ilustrativa, no es una foto de una alfombrilla instalada: muestra un tipo de vehículo y la cobertura propuesta. No es un escaneo ni la forma o las medidas exactas de tu vehículo: el real lo medimos nosotros. El dibujo de las celdas está ampliado.',
+    mat_swatch_alt: 'Detalle de la superficie negra de la alfombrilla Estándar con pequeñas celdas hexagonales', mat_swatch_cap: 'Material Estándar: detalle de la superficie. Los colores pueden verse distintos en tu pantalla.',
+    mat_prem_note: 'Todavía no hay foto de la superficie Premium, así que la vista previa la muestra lisa, sin dibujo.',
     v3d_modes: 'Qué muestra la imagen', v3d_mode_vehicle: 'Vehículo', v3d_mode_luggage: 'Maletero', v3d_mode_load: 'Zona de carga',
     v3d_cap_luggage: 'Maletero de un turismo, detrás de los asientos traseros.', v3d_cap_cargo: 'Suelo de carga de una furgoneta comercial vacía, detrás de la cabina.',
     v3d_cap_kombi: 'Parte trasera de una furgoneta de pasajeros (Kombi): las filas de asientos ocupan parte de la longitud.', v3d_cap_crew: 'Parte trasera de una furgoneta doble cabina: la segunda fila ocupa parte de la longitud.',
     v3d_cap_selected: 'La cobertura oscura es lo que has elegido.', v3d_cap_preview_car: 'El contorno tenue es la alfombra de maletero, que no está en el juego que has elegido.',
-    v3d_cap_preview_van: 'Solo una vista previa: el suelo de la zona de carga se presupuesta con el modelo y la longitud exactos y no se pide online. Marca la casilla para pedir presupuesto.',
+    v3d_cap_preview_van: 'La cobertura es solo una vista previa: el suelo de la zona de carga se presupuesta con el modelo y la longitud exactos y no se pide online. Marca la casilla para pedir presupuesto.',
     v3d_lbl_rear: 'Trasera', v3d_lbl_seats: 'Asientos', v3d_lbl_bulkhead: 'Mampara', v3d_lbl_coverage: 'Cobertura propuesta',
     evo_ref_price: 'Precio de lista. Confirmamos el precio final cuando hayamos comprobado tu vehículo.',
     evo_how_title: 'Cómo funciona.', evo_how: 'Es una solicitud, no un pedido. Eliges las alfombrillas y nos dices tu vehículo; comprobamos que podemos fabricarlas y te respondemos. No se cobra nada ni se reserva stock al enviarla.',
@@ -1065,6 +1069,11 @@ async function viewEvo(p, id) {
           : `<div class="notice soon-note">${esc(t('soon_note'))}</div>`}
         <div class="v3d-m" id="viewerM"></div>
         ${optionGroupsHtml(p)}
+        <figure class="swatch" id="matSwatch" hidden>
+          <img src="/img/evo/mat-standard.jpg" width="220" height="220" loading="lazy" alt="${esc(t('mat_swatch_alt'))}">
+          <figcaption>${esc(t('mat_swatch_cap'))}</figcaption>
+        </figure>
+        <p class="muted small" id="matPrem" hidden>${esc(t('mat_prem_note'))}</p>
         <div id="evoCfg"></div>
         <div class="carbox" id="vehBox"><h3>${ICON.car} ${esc(t('veh_title'))}</h3>
           <p class="muted small" style="margin:0 0 12px">${esc(t('veh_note'))}</p>
@@ -1190,12 +1199,15 @@ async function viewEvo(p, id) {
     if (!(sel.veh === 'suvbig' || sel.veh === 'mpv')) cfg.seats = '';
     else if (['set4r3', 'packr3'].includes(sel.set)) cfg.seats = '7';
     paintOptions(p, sel, true);
+    // the close-up of the Standard surface appears with the choice of material; there is no photo of the Premium one yet
+    $('#matSwatch').hidden = !sel.set || sel.mat === 'prem';
+    $('#matPrem').hidden = sel.mat !== 'prem';
     if (viewers.length) {
-      const key = [sel.veh, sel.set, cfg.layout, cfg.rows, cfg.wheelbase, cfg.roof, cfg.seats, cfg.cargo].join('|');
+      const key = [sel.veh, sel.set, sel.mat, cfg.layout, cfg.rows, cfg.wheelbase, cfg.roof, cfg.seats, cfg.cargo].join('|');
       if (key !== viewerKey) {
         viewerKey = key;
         const vv = sel.veh && valOf(p, 'veh', sel.veh), ss = sel.set && valOf(p, 'set', sel.set);
-        viewers.forEach(v => v.set({ vehicle: sel.veh, set: sel.set, config: { ...cfg },
+        viewers.forEach(v => v.set({ vehicle: sel.veh, set: sel.set, material: sel.mat, config: { ...cfg },
           label: `${t('v3d_alt')}: ${vv ? [L(vv), ss && L(ss)].filter(Boolean).join(' · ') : t('v3d_pick')}` }));
       }
     }
