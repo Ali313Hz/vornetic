@@ -9,7 +9,11 @@ const T = {
     nav_car: 'Shop by car', nav_xenon: 'Xenon', nav_led: 'LED', nav_mats: 'Car mats', nav_home: 'Home',
     hero_evo: 'Request EVO mats made to measure', hero_all: 'See all products',
     hero_title: 'Lighting and mats for your car',
-    hero_lead: 'Xenon and LED bulbs, universal mats and EVO mats made to measure. Shipped from Spain.',
+    hero_lead: 'Find the right xenon or LED bulb, pick universal floor mats, or explore EVO mats made for your car.',
+    hero_eyebrow: 'Automotive essentials', hero_shop: 'Shop by category', hero_find: 'Find by vehicle',
+    home_categories_note: 'Find your fit, from headlights to the footwell.',
+    home_catalog_note: 'Check the options, price and availability on each product page.',
+    home_support: 'Need help finding the right fit?', home_catalog_error: 'The shop could not load. Please try again.', retry: 'Try again',
     finder_title: 'Find your car', brand: 'Brand', model: 'Model', gen: 'Generation', year: 'Year',
     choose_brand: 'Brand', choose_model: 'Model', choose_gen: 'Generation', choose_year: 'Year',
     show: 'Show products', my_car: 'Your car', change: 'Change',
@@ -147,7 +151,11 @@ const T = {
     nav_car: 'Buscar por coche', nav_xenon: 'Xenón', nav_led: 'LED', nav_mats: 'Alfombrillas', nav_home: 'Inicio',
     hero_evo: 'Solicitar alfombrillas EVO a medida', hero_all: 'Ver todos los productos',
     hero_title: 'Iluminación y alfombrillas para tu coche',
-    hero_lead: 'Bombillas xenón y LED, alfombrillas universales y alfombrillas EVO a medida. Enviamos desde España.',
+    hero_lead: 'Encuentra la bombilla xenón o LED adecuada, elige alfombrillas universales o descubre las EVO a medida.',
+    hero_eyebrow: 'Accesorios para coche', hero_shop: 'Ver categorías', hero_find: 'Buscar por vehículo',
+    home_categories_note: 'Encuentra el recambio o accesorio que encaja con tu coche.',
+    home_catalog_note: 'Consulta las opciones, el precio y la disponibilidad en cada ficha.',
+    home_support: '¿Tienes dudas de compatibilidad?', home_catalog_error: 'No se ha podido cargar la tienda. Inténtalo de nuevo.', retry: 'Volver a intentar',
     finder_title: 'Busca tu coche', brand: 'Marca', model: 'Modelo', gen: 'Generación', year: 'Año',
     choose_brand: 'Marca', choose_model: 'Modelo', choose_gen: 'Generación', choose_year: 'Año',
     show: 'Ver productos', my_car: 'Tu coche', change: 'Cambiar',
@@ -550,8 +558,14 @@ async function render() {
   const id = ++renderId;
   const path = location.pathname.replace(/\/+$/, '') || '/';
   document.body.classList.remove('has-buybar');
-  try { await Promise.all([loadConfig(), loadProducts(), loadCats(), loadCars(), loadBulbs(), loadMe()]); } catch {}
+  const results = await Promise.allSettled([loadConfig(), loadProducts(), loadCats(), loadCars(), loadBulbs(), loadMe()]);
   if (stale(id)) return;
+  if (results.slice(0, 5).some(result => result.status === 'rejected')) {
+    document.documentElement.lang = LANG;
+    app.innerHTML = `<div class="wrap page"><p class="notice err" role="alert">${esc(t('home_catalog_error'))}</p><button class="btn" id="retryStore">${esc(t('retry'))}</button></div>`;
+    $('#retryStore').addEventListener('click', render);
+    return;
+  }
   chrome(path);
   for (const [re, fn] of routes) {
     const m = path.match(re);
@@ -573,8 +587,18 @@ function chrome(path) {
   const html = links.map(([h, l]) => `<a href="${h}" data-link class="${path === h ? 'on' : ''}">${esc(l)}</a>`).join('');
   $('#nav').innerHTML = html;
   $('#navMobile').innerHTML = html;
-  $$('.lang button').forEach(b => b.classList.toggle('on', b.dataset.lang === LANG));
+  $$('.lang button').forEach(b => {
+    const active = b.dataset.lang === LANG;
+    b.classList.toggle('on', active);
+    b.setAttribute('aria-pressed', String(active));
+  });
+  const spanish = LANG === 'es';
+  $('#nav').setAttribute('aria-label', spanish ? 'Categorías' : 'Categories');
+  $('#navMobile').setAttribute('aria-label', spanish ? 'Categorías' : 'Categories');
+  $('.lang').setAttribute('aria-label', spanish ? 'Idioma' : 'Language');
+  $('#skipStore').textContent = spanish ? 'Saltar al contenido' : 'Skip to content';
   $('#accBtn').setAttribute('aria-label', t('account'));
+  $('#cartBtn').setAttribute('aria-label', t('cart'));
   updateBadge();
   footer();
 }
@@ -720,46 +744,68 @@ function payBadges(method) {
 }
 function trustHtml() {
   const items = [[ICON.truck, 'trust1'], [ICON.shield, 'trust2'], [ICON.back, 'trust3'], [ICON.lock, 'trust4']];
-  const title = k => k === 'trust1' && CONFIG.shipping.free_es ? `${t('free_ship_over')} ${eur(CONFIG.shipping.free_es)}` : t(k);
+  const title = k => k === 'trust1' ? t('l_shipping') : t(k);
   // the payment methods the checkout really offers now, not a fixed list
   const paid = ['card', 'bizum', 'transfer', 'contact'].filter(m => CONFIG.payments[m])
     .map(m => m === 'card' ? [t('pm_card'), ...cardExtras().map(x => t('pm_' + x))].join(', ') : t('pm_' + m)).join(' · ');
-  const sub = k => k === 'trust4' ? paid : t(k + 's');
+  if (!paid) items.pop();
+  const sub = k => k === 'trust4' ? paid : k === 'trust1'
+    ? [t('ship_es_label'), CONFIG.shipping.free_es ? `${t('free_ship_over')} ${eur(CONFIG.shipping.free_es)}` : ''].filter(Boolean).join(' · ')
+    : t(k + 's');
   return `<div class="trust">${items.map(([i, k]) => `<div>${i}<p style="margin:0"><b>${esc(title(k))}</b><span>${esc(sub(k))}</span></p></div>`).join('')}</div>`;
 }
 
 /* ================= views ================= */
 async function viewHome() {
   setTitle('');
-  const evo = PRODUCTS.filter(p => p.fitment === 'car');
-  const rest = PRODUCTS.filter(p => p.fitment !== 'car').sort((a, b) => (a.status === 'soon') - (b.status === 'soon'));
-  const catImage = cat => cat.image || PRODUCTS.find(p => p.category === cat.slug)?.image || '/img/favicon.png';
-  const evoOpen = evo.find(p => p.status === 'available');
+  const categories = CATS.filter(cat => PRODUCTS.some(p => p.category === cat.slug));
+  const products = PRODUCTS.filter(p => categories.some(cat => cat.slug === p.category)).sort((a, b) => {
+    const rank = p => p.status === 'soon' ? 2 : p.in_stock ? 0 : 1;
+    return rank(a) - rank(b);
+  });
+  const evoOpen = products.find(p => p.fitment === 'car' && p.status === 'available');
+  const imageFor = cat => cat.image || products.find(p => p.category === cat.slug)?.image || '/img/favicon.png';
+  const wa = waLink();
+  const showcase = [
+    categories.find(cat => cat.slug === 'led') || categories.find(cat => cat.slug === 'xenon'),
+    categories.find(cat => cat.slug === 'mats'),
+  ].filter(Boolean);
   app.innerHTML = `
-    <section class="hero"><div class="wrap hero-in">
-      <h1>${esc(t('hero_title'))}</h1>
-      <p class="lead">${esc(t('hero_lead'))}</p>
-      <div class="hero-cta">
-        ${evoOpen ? `<a class="btn" href="/p/${esc(evoOpen.slug)}" data-link>${esc(t('hero_evo'))}</a>` : ''}
-        <a class="btn ${evoOpen ? 'ghost' : ''}" href="/#products" data-scroll="products">${esc(t('hero_all'))}</a>
+    <section class="hero shop-hero"><div class="wrap shop-hero-inner">
+      <div class="shop-hero-copy">
+        <p class="shop-eyebrow">${esc(t('hero_eyebrow'))}</p>
+        <h1>${esc(t('hero_title'))}</h1>
+        <p class="lead">${esc(t('hero_lead'))}</p>
+        <div class="shop-hero-actions">
+          ${evoOpen ? `<a class="btn hero-primary" href="/p/${esc(evoOpen.slug)}" data-link>${esc(t('hero_evo'))}</a>` : ''}
+          ${products.length ? `<a class="btn ${evoOpen ? 'hero-secondary' : 'hero-primary'}" href="/#products" data-scroll="products">${esc(t('hero_all'))} <span aria-hidden="true">↓</span></a>` : ''}
+        </div>
       </div>
+      ${showcase.length ? `<div class="shop-showcase">${showcase.map((cat, i) => {
+        const photo = products.find(p => p.category === cat.slug && p.fitment !== 'car' && p.image);
+        return `<a class="showcase-tile" href="/c/${esc(cat.slug)}" data-link>
+          <div class="showcase-photo"><img src="${esc(photo?.image || imageFor(cat))}" alt="" ${i === 0 ? 'fetchpriority="high"' : ''}></div>
+          <span>${esc(L(cat.name))} <span aria-hidden="true">↗</span></span></a>`;
+      }).join('')}</div>` : ''}
     </div></section>
 
-    <section class="wrap section">
-      <div class="section-head"><h2>${esc(t('categories'))}</h2></div>
-      <div class="cats">
-        ${CATS.map(cat => `
-          <a class="cat" href="/c/${esc(cat.slug)}" data-link><img src="${esc(catImage(cat))}" alt="" loading="lazy">
-            <div><h3 style="margin:0 0 2px">${esc(L(cat.name))}</h3><small>${esc(L(cat.desc))}</small></div></a>`).join('')}
+    ${categories.length ? `<section class="wrap section" id="shop-categories">
+      <div class="shop-section-heading"><h2>${esc(t('categories'))}</h2><p>${esc(t('home_categories_note'))}</p></div>
+      <div class="cats shop-cats">
+        ${categories.map(cat => `
+          <a class="cat" href="/c/${esc(cat.slug)}" data-link><img src="${esc(imageFor(cat))}" alt="" loading="lazy">
+            <div><h3>${esc(L(cat.name))}</h3><small>${esc(L(cat.desc))}</small></div><span class="cat-arrow" aria-hidden="true">↗</span></a>`).join('')}
       </div>
+    </section>` : ''}
+
+    <section class="wrap section" id="products">
+      <div class="shop-section-heading"><h2>${esc(t('all_products'))}</h2><p>${esc(t('home_catalog_note'))}</p></div>
+      ${products.length ? gridHtml(products) : `<p class="muted">${esc(t('cat_empty'))}</p>`}
     </section>
 
-    <section class="wrap section" id="products" style="padding-top:0">
-      <div class="section-head"><h2>${esc(t('all_products'))}</h2></div>
-      ${gridHtml([...evo, ...rest])}
-    </section>
-
-    <section class="wrap section" style="padding-top:0">${trustHtml()}</section>`;
+    <section class="wrap section home-perks">${trustHtml()}
+      ${wa ? `<div class="home-help"><span>${esc(t('home_support'))}</span><a class="link" href="${esc(wa)}" target="_blank" rel="noopener">${esc(t('whatsapp'))} <span aria-hidden="true">↗</span></a></div>` : ''}
+    </section>`;
 }
 
 async function viewCategory(slug) {
