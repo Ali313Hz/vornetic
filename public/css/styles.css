@@ -80,7 +80,7 @@ p { margin: 0 0 1em; }
 .badge[hidden] { display: none; }
 .nav-mobile { display: none; }
 
-@media (max-width: 760px) {
+@media (max-width: 900px) {
   .nav { display: none; }
   .logo-word { display: none; }
   .nav-mobile { display: flex; gap: 6px; overflow-x: auto; padding-top: 2px; padding-bottom: 10px; scrollbar-width: none; background: #000; }
